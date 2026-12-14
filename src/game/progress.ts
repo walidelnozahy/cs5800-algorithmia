@@ -25,6 +25,13 @@ export function saveStars(levelId: string, stars: number) {
   }
 }
 
+/**
+ * While we're playtesting, every level is open. Set to true to make players
+ * finish each level before the next one unlocks.
+ */
+export const REQUIRE_PREVIOUS_LEVEL = false;
+
 export function isUnlocked(levelIds: string[], index: number): boolean {
+  if (!REQUIRE_PREVIOUS_LEVEL) return true;
   return index === 0 || getStars(levelIds[index - 1]) > 0;
 }
