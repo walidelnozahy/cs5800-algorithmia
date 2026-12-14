@@ -292,10 +292,11 @@ export class OutbreakScene extends Phaser.Scene {
     this.frontBottom = text(this, CHIP_X, ITEMS_BOTTOM + 4, '', 13, '#9fb3d9').setOrigin(0.5, 0);
   }
 
-  private drawFrontierFrame(color: number) {
+  private drawFrontierFrame(color: number, plain = false) {
     const g = this.frontPanel.clear();
     g.fillStyle(Z.panel, 0.9).fillRoundedRect(COL_X, FRONT_Y, COL_W, FRONT_H, 14);
     g.lineStyle(2, color, 0.7).strokeRoundedRect(COL_X, FRONT_Y, COL_W, FRONT_H, 14);
+    if (plain) return;
     const l = CHIP_X - 162;
     const r = CHIP_X + 162;
     g.lineStyle(3, color, 0.5);
@@ -720,7 +721,7 @@ export class OutbreakScene extends Phaser.Scene {
     this.frontTitle.setText(`BARRICADES  0 / ${level.barricades}`).setColor('#ffb627');
     this.frontTop.setText('');
     this.frontBottom.setText('');
-    this.drawFrontierFrame(Z.amber);
+    this.drawFrontierFrame(Z.amber, true);
     const info = text(
       this,
       COL_X + 18,

@@ -53,7 +53,7 @@ export class ZombieLabScene extends Phaser.Scene {
       g.fillStyle(unlocked ? Z.slimeDark : 0x3a4050, 1).fillCircle(-112, -52, 28);
       c.add(g);
       c.add(text(this, -112, -52, `${i + 1}`, 28, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5));
-      c.add(text(this, -72, -68, level.title, 21, unlocked ? '#e6f0ff' : '#7a8296', { fontStyle: 'bold' }));
+      c.add(text(this, -72, -68, level.title, 20, unlocked ? '#e6f0ff' : '#7a8296', { fontStyle: 'bold' }));
       const tag = tagOf(level);
       const tg = this.add.graphics();
       const tagText = text(this, -64, -24, tag.label, 15, '#ffffff', { fontStyle: 'bold' }).setOrigin(0, 0.5);
