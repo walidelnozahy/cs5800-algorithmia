@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { makeTextures } from '../game/sushiArt';
+import { makeZombieTextures } from '../game/zombieArt';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -8,6 +9,7 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     makeTextures(this);
+    makeZombieTextures(this);
     this.scene.start('WorldMap');
   }
 }

@@ -16,7 +16,7 @@ function ac(): AudioContext | null {
   return ctx;
 }
 
-function tone(freq: number, dur = 0.12, type: OscillatorType = 'triangle', vol = 0.12, delay = 0) {
+export function tone(freq: number, dur = 0.12, type: OscillatorType = 'triangle', vol = 0.12, delay = 0) {
   const a = ac();
   if (!a) return;
   const t = a.currentTime + delay;
@@ -32,7 +32,7 @@ function tone(freq: number, dur = 0.12, type: OscillatorType = 'triangle', vol =
   osc.stop(t + dur + 0.02);
 }
 
-function noise(dur = 0.08, vol = 0.15, delay = 0) {
+export function noise(dur = 0.08, vol = 0.15, delay = 0) {
   const a = ac();
   if (!a) return;
   const t = a.currentTime + delay;
@@ -48,6 +48,24 @@ function noise(dur = 0.08, vol = 0.15, delay = 0) {
   src.buffer = buf;
   src.connect(filter).connect(gain).connect(a.destination);
   src.start(t);
+}
+
+/** A tone that glides from one pitch to another (sirens, groans). */
+export function sweep(from: number, to: number, dur = 0.3, type: OscillatorType = 'sawtooth', vol = 0.08, delay = 0) {
+  const a = ac();
+  if (!a) return;
+  const t = a.currentTime + delay;
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, t);
+  osc.frequency.exponentialRampToValueAtTime(to, t + dur);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(gain).connect(a.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
 }
 
 const PENTATONIC = [0, 2, 4, 7, 9];

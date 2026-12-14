@@ -66,11 +66,24 @@ export function button(
   return c;
 }
 
+/** Colours for a modal card. Lands can pass their own; the default is the warm Sushi Coast look. */
+export interface ModalTheme {
+  panel: number;
+  border: number;
+  title: string;
+  body: string;
+  button: number;
+  primary: number;
+}
+
+const SUSHI_MODAL: ModalTheme = { panel: C.cream, border: C.red, title: '#2b1a12', body: '#4a3020', button: C.teal, primary: C.red };
+
 export interface ModalOpts {
   title: string;
   body: string;
   stars?: number;
   buttons: { label: string; onClick: () => void; fill?: number }[];
+  theme?: ModalTheme;
 }
 
 /** A centered card that blocks the game behind it. Returns the container so callers can destroy it. */
@@ -78,8 +91,9 @@ export function modal(scene: Phaser.Scene, opts: ModalOpts): Phaser.GameObjects.
   const c = scene.add.container(0, 0).setDepth(1000);
   const dim = scene.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.6).setInteractive();
   const pw = 760;
-  const title = text(scene, W / 2, 0, opts.title, 40, '#2b1a12', { fontStyle: 'bold' }).setOrigin(0.5, 0);
-  const body = text(scene, W / 2, 0, opts.body, 21, '#4a3020', {
+  const theme = opts.theme ?? SUSHI_MODAL;
+  const title = text(scene, W / 2, 0, opts.title, 40, theme.title, { fontStyle: 'bold' }).setOrigin(0.5, 0);
+  const body = text(scene, W / 2, 0, opts.body, 21, theme.body, {
     wordWrap: { width: pw - 100 },
     lineSpacing: 6,
     align: 'center',
@@ -90,8 +104,8 @@ export function modal(scene: Phaser.Scene, opts: ModalOpts): Phaser.GameObjects.
 
   const panel = scene.add.graphics();
   panel.fillStyle(0x000000, 0.35).fillRoundedRect(W / 2 - pw / 2, top + 8, pw, ph, 24);
-  panel.fillStyle(C.cream, 1).fillRoundedRect(W / 2 - pw / 2, top, pw, ph, 24);
-  panel.lineStyle(6, C.red, 1).strokeRoundedRect(W / 2 - pw / 2 + 8, top + 8, pw - 16, ph - 16, 18);
+  panel.fillStyle(theme.panel, 1).fillRoundedRect(W / 2 - pw / 2, top, pw, ph, 24);
+  panel.lineStyle(6, theme.border, 1).strokeRoundedRect(W / 2 - pw / 2 + 8, top + 8, pw - 16, ph - 16, 18);
 
   title.setY(top + 40);
   const parts: Phaser.GameObjects.GameObject[] = [dim, panel, title];
@@ -114,7 +128,7 @@ export function modal(scene: Phaser.Scene, opts: ModalOpts): Phaser.GameObjects.
   opts.buttons.forEach((b, i) => {
     const btn = button(scene, W / 2 - total / 2 + bw / 2 + i * (bw + 20), y + 28, b.label, b.onClick, {
       w: bw,
-      fill: b.fill ?? (i === opts.buttons.length - 1 ? C.red : C.teal),
+      fill: b.fill ?? (i === opts.buttons.length - 1 ? theme.primary : theme.button),
     });
     parts.push(btn);
   });
