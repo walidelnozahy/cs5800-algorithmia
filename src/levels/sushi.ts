@@ -74,13 +74,14 @@ export const SUSHI_LEVELS: SushiLevel[] = [
     size: 4,
     ties: false,
     briefing:
-      'Now the counter is a mess. Chef splits it in half, again and again, until every plate is alone. ' +
-      'A single plate is already sorted!\n\n' +
-      'Then YOU merge the pieces back together, pair by pair, just like on the belts. ' +
-      'Watch the recipe on the right: it is the real code.',
+      'Now the counter is a mess. Merge sort fixes it with two moves:\n\n' +
+      '1. SPLIT: cut each group in half (click the gap in the middle), again and again, until every plate is alone. ' +
+      'A single plate is already sorted!\n' +
+      '2. MERGE: join the pieces back together, taking the cheaper front plate, just like on the belts.\n\n' +
+      'The recipe on the right is the real code. Watch it light up.',
     notes:
       'You just ran a full MERGE SORT: split until pieces have size 1, then merge back up.\n\n' +
-      'Every step you made matched a line of the recursive code.',
+      'Notice the order: you finished the whole LEFT side (split and merge) before touching the right. That is recursion.',
   },
   {
     id: 'sushi-5',
@@ -89,7 +90,8 @@ export const SUSHI_LEVELS: SushiLevel[] = [
     size: 7,
     ties: false,
     briefing:
-      'Seven plates, so the halves cannot be equal. Watch how chef splits: the left half gets the smaller share.',
+      'Seven plates, so the halves cannot be equal.\n\n' +
+      'The rule is mid = len / 2, rounded DOWN. So when a group is odd, the LEFT half gets the smaller share.',
     notes:
       'Merge sort makes about log₂(n) levels of splits, and each level merges n plates in total.\n\n' +
       'So it runs in O(n log n) time, even in the worst case.',

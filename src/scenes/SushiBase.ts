@@ -75,7 +75,7 @@ export abstract class SushiBase extends Phaser.Scene {
         this.demo = !this.demo;
         if (this.demo) this.demoUsed = true;
         (demoBtn.list[1] as Phaser.GameObjects.Text).setText(this.demo ? 'Stop demo' : 'Watch chef');
-        if (this.demo && this.current) this.scheduleDemo();
+        if (this.demo) this.scheduleDemo();
       },
       { w: 180, h: 46, size: 18, fill: 0x5a3424 },
     );
@@ -88,7 +88,7 @@ export abstract class SushiBase extends Phaser.Scene {
     if (this.demo) this.scheduleDemo();
   }
 
-  private scheduleDemo() {
+  protected scheduleDemo() {
     this.demoTimer?.remove();
     const ev = this.current;
     if (!ev) return;
@@ -115,12 +115,7 @@ export abstract class SushiBase extends Phaser.Scene {
     this.frontPlate('left').setHighlight(false);
     this.frontPlate('right').setHighlight(false);
     this.current = null;
-    this.combo++;
-    const gained = 10 + 2 * Math.min(this.combo, 10);
-    this.score += gained;
-    this.hud.setScore(this.score);
-    this.hud.setCombo(this.combo);
-    popText(this, picked.x, picked.y - 50, `+${gained}`);
+    this.reward(picked.x, picked.y - 50);
     const tie = ev.left.value === ev.right.value;
     this.hud.say(tie ? 'Tie → left first. That keeps the sort stable!' : CHEERS[this.combo % CHEERS.length]);
     this.onCorrect(ev);
@@ -131,6 +126,18 @@ export abstract class SushiBase extends Phaser.Scene {
   protected onMistake() {}
 
   protected mistake(side: Side | 'timeout', ev: CompareEvent) {
+    if (side !== 'timeout') this.frontPlate(side).shake();
+    const a = ev.left.value;
+    const b = ev.right.value;
+    let msg: string;
+    if (side === 'timeout') msg = 'Too slow! The customer is getting hungry…';
+    else if (a === b) msg = `It's a tie (${a} = ${b}). House rule: ties go LEFT.`;
+    else msg = `${Math.max(a, b)} costs more than ${Math.min(a, b)}. Take the cheaper one!`;
+    this.penalize(msg, side === 'timeout' ? 'Too slow!' : 'Too many wrong plates.');
+  }
+
+  /** Any wrong move: lose a heart, break the combo, explain why. */
+  protected penalize(msg: string, loseReason = 'Too many wrong moves.') {
     this.mistakes++;
     this.combo = 0;
     this.hud.setCombo(0);
@@ -138,19 +145,22 @@ export abstract class SushiBase extends Phaser.Scene {
     this.hud.setHearts(this.hearts);
     sfx.wrong();
     this.cameras.main.shake(180, 0.006);
-    if (side !== 'timeout') this.frontPlate(side).shake();
-    const a = ev.left.value;
-    const b = ev.right.value;
-    if (side === 'timeout') this.hud.say('Too slow! The customer is getting hungry…', '#ff8080');
-    else if (a === b) this.hud.say(`It's a tie (${a} = ${b}). House rule: ties go LEFT.`, '#ff8080');
-    else this.hud.say(`${Math.max(a, b)} costs more than ${Math.min(a, b)}. Take the cheaper one!`, '#ff8080');
+    this.hud.say(msg, '#ff8080');
     this.onMistake();
     if (this.hearts <= 0) {
       this.over = true;
       this.current = null;
-      this.time.delayedCall(500, () =>
-        showLose(this, this.index, side === 'timeout' ? 'Too slow!' : 'Too many wrong plates.'),
-      );
+      this.time.delayedCall(500, () => showLose(this, this.index, loseReason));
     }
+  }
+
+  /** Reward a correct move: combo, score, floating points. */
+  protected reward(x: number, y: number) {
+    this.combo++;
+    const gained = 10 + 2 * Math.min(this.combo, 10);
+    this.score += gained;
+    this.hud.setScore(this.score);
+    this.hud.setCombo(this.combo);
+    popText(this, x, y, `+${gained}`);
   }
 }

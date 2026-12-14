@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { type Item, mergeSort, newStats, type SortEvent, type Side, type Span, splitBoundaries } from '../algorithms/mergeSort';
 import { sfx } from '../game/audio';
 import { Plate } from '../game/sushiArt';
-import { C, MONO, restaurantBackdrop, text } from '../game/ui';
+import { C, MONO, popText, restaurantBackdrop, text } from '../game/ui';
 import { randomPrices, type SushiLevel } from '../levels/sushi';
 import { type CompareEvent, SushiBase, type TakeEvent } from './SushiBase';
 import { showBriefing, showWin } from './sushiFlow';
@@ -34,8 +34,9 @@ const CODE_X = 922;
 const CODE_Y = 104;
 
 /**
- * Levels 4-6: full top-down merge sort. Chef splits automatically; the player
- * does every merge. Plates live on a recursion tree: row = depth.
+ * Levels 4-6: full top-down merge sort. The player does both halves of the
+ * algorithm: SPLIT (choose where to cut each group) and MERGE (take the
+ * cheaper front plate). Plates live on a recursion tree: row = depth.
  */
 export class MergeSortScene extends SushiBase {
   private plates = new Map<number, Plate>();
@@ -50,6 +51,11 @@ export class MergeSortScene extends SushiBase {
   private nowText!: Phaser.GameObjects.Text;
   private statsText!: Phaser.GameObjects.Text;
   private n = 0;
+  /** A split waiting for the player to choose the cut. */
+  private pendingSplit: Span | null = null;
+  private cutMarkers: Phaser.GameObjects.GameObject[] = [];
+  private cutLines = new Map<number, Phaser.GameObjects.Graphics>();
+  private cursorGap = 0;
 
   constructor() {
     super('MergeSort');
@@ -64,6 +70,9 @@ export class MergeSortScene extends SushiBase {
     this.plates = new Map();
     this.stats = newStats();
     this.trayLabels = [];
+    this.pendingSplit = null;
+    this.cutMarkers = [];
+    this.cutLines = new Map();
   }
 
   create() {
@@ -99,7 +108,13 @@ export class MergeSortScene extends SushiBase {
     this.gen = mergeSort(items, this.stats);
 
     this.setupControls(1090, 655);
-    this.hud.say('Chef splits. You merge: take the cheaper FRONT plate (click, or ← / →).');
+    const kb = this.input.keyboard!;
+    for (const key of ['SPACE', 'ENTER', 'DOWN', 'S']) {
+      kb.on(`keydown-${key}`, () => {
+        if (this.pendingSplit && !this.demo && this.started && !this.over && this.cursorGap > 0) this.cut(this.cursorGap);
+      });
+    }
+    this.hud.say('First SPLIT, then MERGE. You do both!');
     showBriefing(this, this.index, () => {
       this.started = true;
       this.advance();
@@ -170,31 +185,165 @@ export class MergeSortScene extends SushiBase {
     return row.sort((a, b) => a.x - b.x);
   }
 
-  private doSplit(ev: Span) {
-    this.highlight(2, 3, 4);
-    this.nowText.setText(`Chef splits ${ev.hi - ev.lo} plates into ${ev.mid - ev.lo} + ${ev.hi - ev.mid}.`);
-    sfx.chop();
-    // plates of this span currently sit on row `depth`, in slots lo..hi
-    const row = this.orderAt(ev.depth).filter((p) => {
+  /** The plates of a span, which currently sit on row `depth` in slots lo..hi. */
+  private spanPlates(ev: Span): Plate[] {
+    return this.orderAt(ev.depth).filter((p) => {
       const slot = this.slotOf(p, ev.depth);
       return slot >= ev.lo && slot < ev.hi;
     });
-    const cutX = (this.x(ev.mid - 1, ev.depth + 1) + this.x(ev.mid, ev.depth + 1)) / 2;
+  }
+
+  private gapX(g: number, depth: number) {
+    return (this.x(g - 1, depth) + this.x(g, depth)) / 2;
+  }
+
+  /** SPLIT step: frame the group and let the player pick where to cut. */
+  private doSplit(ev: Span) {
+    this.pendingSplit = ev;
+    const len = ev.hi - ev.lo;
+    this.highlight(2);
+    const y = this.y(ev.depth);
+
+    // frame the group being sorted by this call
+    const frame = this.add.graphics();
+    const fx = this.x(ev.lo, ev.depth) - 46;
+    const fw = this.x(ev.hi - 1, ev.depth) - this.x(ev.lo, ev.depth) + 92;
+    frame.lineStyle(3, C.gold, 0.9).strokeRoundedRect(fx, y - 48, fw, 96, 16);
+    const call = text(this, fx + fw / 2, y + 50, `mergeSort(${len} plates)`, 15, '#ffc93c', {
+      fontStyle: 'bold',
+      backgroundColor: '#2b1a12',
+      padding: { x: 6, y: 2 },
+    }).setOrigin(0.5, 0);
+    this.cutMarkers.push(frame, call);
+
+    if (len === 2) {
+      this.nowText.setText('Split 2 plates: there is only one place to cut.');
+      this.time.delayedCall(450, () => this.cut(ev.mid, true));
+      return;
+    }
+
+    this.nowText.setText(`Split ${len} plates in half: mid = ${len} / 2${len % 2 ? ', rounded down' : ''}. Click a gap to cut.`);
+    this.hud.say(`SPLIT: where do you cut these ${len} plates?`, '#ffc93c');
+    for (let g = ev.lo + 1; g < ev.hi; g++) {
+      const gx = this.gapX(g, ev.depth);
+      const line = this.add.graphics().setDepth(15);
+      this.drawCutLine(line, gx, y, false);
+      const zone = this.add.zone(gx, y, 34, 104).setDepth(16).setInteractive({ useHandCursor: true });
+      zone.on('pointerover', () => this.setCursor(g));
+      zone.on('pointerdown', () => {
+        if (!this.demo) this.cut(g);
+      });
+      this.cutLines.set(g, line);
+      this.cutMarkers.push(line, zone);
+    }
+    this.cursorGap = -1; // nothing selected until the player hovers or presses an arrow
+    if (this.demo) this.scheduleDemo();
+  }
+
+  private drawCutLine(g: Phaser.GameObjects.Graphics, gx: number, y: number, active: boolean) {
+    g.clear();
+    const color = active ? C.gold : 0xffffff;
+    const alpha = active ? 1 : 0.45;
+    g.lineStyle(active ? 4 : 2, color, alpha);
+    for (let yy = y - 44; yy < y + 44; yy += 12) g.lineBetween(gx, yy, gx, yy + 7);
+    // a little knife above the gap
+    g.fillStyle(0xdfe6ee, active ? 1 : 0.6).fillTriangle(gx - 5, y - 52, gx + 5, y - 52, gx, y - 34);
+    g.fillStyle(0x5a3424, active ? 1 : 0.6).fillRect(gx - 4, y - 66, 8, 14);
+  }
+
+  private setCursor(g: number) {
+    const ev = this.pendingSplit;
+    if (!ev) return;
+    this.cursorGap = Phaser.Math.Clamp(g, ev.lo + 1, ev.hi - 1);
+    for (const [gap, line] of this.cutLines) this.drawCutLine(line, this.gapX(gap, ev.depth), this.y(ev.depth), gap === this.cursorGap);
+  }
+
+  /** Arrow keys move the knife while a split is waiting. */
+  protected choose(side: Side, fromDemo = false) {
+    if (this.pendingSplit) {
+      if (this.demo) return;
+      const ev = this.pendingSplit;
+      if (this.cursorGap < 0) this.setCursor(side === 'left' ? ev.hi - 1 : ev.lo + 1);
+      else this.setCursor(this.cursorGap + (side === 'left' ? -1 : 1));
+      return;
+    }
+    super.choose(side, fromDemo);
+  }
+
+  protected scheduleDemo() {
+    const ev = this.pendingSplit;
+    if (!ev) return super.scheduleDemo();
+    this.setCursor(ev.mid);
+    this.time.delayedCall(800, () => {
+      if (this.demo && this.pendingSplit === ev) this.cut(ev.mid, true);
+    });
+  }
+
+  /** The player (or demo) cuts at gap g: the plates g..hi go right. */
+  private cut(g: number, auto = false) {
+    const ev = this.pendingSplit;
+    if (!ev || this.over) return;
+    const len = ev.hi - ev.lo;
+    const half = ev.mid - ev.lo;
+    if (g !== ev.mid) {
+      const line = this.cutLines.get(g);
+      if (line) this.tweens.add({ targets: line, x: 6, duration: 45, yoyo: true, repeat: 3 });
+      const leftN = g - ev.lo;
+      const why =
+        leftN > half
+          ? `That puts ${leftN} on the left: too many!`
+          : `That puts only ${leftN} on the left: too few!`;
+      this.penalize(
+        `${why} mid = ${len} / 2 = ${half}${len % 2 ? ' (rounded down)' : ''}, so cut after ${half} plates.`,
+      );
+      return;
+    }
+
+    this.pendingSplit = null;
+    this.cutMarkers.forEach((m) => m.destroy());
+    this.cutMarkers = [];
+    this.cutLines.clear();
+    const y = this.y(ev.depth);
+    const cutX = this.gapX(ev.mid, ev.depth);
+    if (!auto) {
+      this.reward(cutX, y - 60);
+      this.hud.say(
+        len % 2 ? `Yes! ${half} + ${len - half}: the left half gets the smaller share.` : `Clean cut: ${half} + ${half}.`,
+      );
+    }
+    this.highlight(2, 3, 4);
+    this.nowText.setText(`Split ${len} plates into ${half} + ${len - half}. Each half gets sorted on its own (left first).`);
+    sfx.chop();
     const slash = this.add.graphics().setDepth(20);
-    slash.lineStyle(5, 0xffffff, 1).lineBetween(cutX + 10, this.y(ev.depth) - 46, cutX - 10, this.y(ev.depth) + 46);
-    this.tweens.add({ targets: slash, alpha: 0, duration: 400, onComplete: () => slash.destroy() });
+    slash.lineStyle(5, 0xffffff, 1).lineBetween(cutX + 10, y - 46, cutX - 10, y + 46);
+    this.tweens.add({ targets: slash, alpha: 0, duration: 450, onComplete: () => slash.destroy() });
+
+    const row = this.spanPlates(ev);
     row.forEach((p, k) => {
-      const slot = ev.lo + k;
       this.tweens.add({
         targets: p,
-        x: this.x(slot, ev.depth + 1),
+        x: this.x(ev.lo + k, ev.depth + 1),
         y: this.y(ev.depth + 1),
-        duration: 320,
-        delay: 120 + k * 25,
+        duration: 380,
+        delay: 160 + k * 30,
         ease: 'Back.easeOut',
       });
     });
-    this.time.delayedCall(560 + row.length * 25, () => this.advance());
+    const landed = 600 + row.length * 30;
+    // a plate on its own is already sorted: the base case
+    const singles = [half === 1 ? ev.lo : -1, len - half === 1 ? ev.mid : -1].filter((s) => s >= 0);
+    if (singles.length) {
+      this.time.delayedCall(landed, () => {
+        this.highlight(1);
+        this.nowText.setText('A group of 1 plate is already sorted: "if len ≤ 1: return". Nothing to do!');
+        for (const slot of singles) {
+          const sx = this.x(slot, ev.depth + 1);
+          const sy = this.y(ev.depth + 1);
+          popText(this, sx, sy - 40, '✓ sorted', '#7fe0d4');
+        }
+      });
+    }
+    this.time.delayedCall(landed + (singles.length ? 700 : 150), () => this.advance());
   }
 
   private slotOf(p: Plate, depth: number) {

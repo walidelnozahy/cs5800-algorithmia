@@ -5,7 +5,7 @@ A browser game where algorithms come alive. Each land of Algorithmia teaches one
 **Now playable: Sushi Coast (merge sort).**
 
 - **Levels 1–3, Merge Rush:** two sorted conveyor belts, one customer. Always take the cheaper front plate. Teaches the merge step, leftovers, and stability (ties go left).
-- **Levels 4–6, Full Merge Sort:** chef splits a messy counter down a recursion tree; you do every merge. A live code panel highlights the line of merge sort you are executing.
+- **Levels 4–6, Full Merge Sort:** you run the whole algorithm on a recursion tree. **Split:** choose where the knife cuts each group (mid = len / 2, rounded down) until every plate is alone, which counts as already sorted. **Merge:** join the pieces back up by taking the cheaper front plate. A live code panel highlights the line of merge sort you are executing.
 
 Coming later on the world map: Heap Volcano (heaps), Pivot City (quicksort), Bubble Beats Bay (bubble sort), Lantern Dungeon (graphs).
 
