@@ -3,7 +3,7 @@ import { sfx } from '../game/audio';
 import { button, C, H, text, W } from '../game/ui';
 
 interface Island {
-  key: 'sushi' | 'volcano' | 'pivot' | 'bubble' | 'lantern';
+  key: 'sushi' | 'zombie' | 'volcano' | 'pivot' | 'bubble' | 'lantern';
   name: string;
   algo: string;
   x: number;
@@ -11,8 +11,12 @@ interface Island {
   open: boolean;
 }
 
+/** Scene each open island leads to. */
+const LAND_SCENE: Partial<Record<Island['key'], string>> = { sushi: 'SushiCoast', zombie: 'ZombieLab' };
+
 const ISLANDS: Island[] = [
-  { key: 'sushi', name: 'Sushi Coast', algo: 'Merge Sort', x: 300, y: 430, open: true },
+  { key: 'sushi', name: 'Sushi Coast', algo: 'Merge Sort', x: 300, y: 520, open: true },
+  { key: 'zombie', name: 'Zombie Outbreak Lab', algo: 'BFS & DFS', x: 250, y: 250, open: true },
   { key: 'volcano', name: 'Heap Volcano', algo: 'Heaps & Heapsort', x: 690, y: 290, open: false },
   { key: 'lantern', name: 'Lantern Dungeon', algo: 'Graphs & Pathfinding', x: 1070, y: 230, open: false },
   { key: 'pivot', name: 'Pivot City', algo: 'Quicksort', x: 1050, y: 500, open: false },
@@ -87,12 +91,13 @@ export class WorldMapScene extends Phaser.Scene {
     const g = this.add.graphics();
     g.fillStyle(0x7fd3ff, 0.35).fillEllipse(0, 28, 300, 160);
     g.fillStyle(0xf2d49b, 1).fillEllipse(0, 24, 260, 130);
-    g.fillStyle(isl.key === 'volcano' ? 0x6b8f3a : isl.key === 'lantern' ? 0x4d5b47 : 0x58b368, 1).fillEllipse(0, 14, 210, 96);
+    const grass = { volcano: 0x6b8f3a, lantern: 0x4d5b47, zombie: 0x2e3b4f } as Partial<Record<Island['key'], number>>;
+    g.fillStyle(grass[isl.key] ?? 0x58b368, 1).fillEllipse(0, 14, 210, 96);
     c.add(g);
     c.add(this.drawIcon(isl.key));
 
     const ribbon = this.add.graphics();
-    ribbon.fillStyle(isl.open ? C.red : 0x3b4a5a, 1).fillRoundedRect(-110, 64, 220, 58, 14);
+    ribbon.fillStyle(isl.open ? (isl.key === 'zombie' ? 0x2f9e4a : C.red) : 0x3b4a5a, 1).fillRoundedRect(-120, 64, 240, 58, 14);
     c.add(ribbon);
     c.add(text(this, 0, 80, isl.name, 22, '#ffffff', { fontStyle: 'bold' }).setOrigin(0.5));
     c.add(text(this, 0, 105, isl.algo, 16, '#ffe9c4').setOrigin(0.5));
@@ -121,7 +126,7 @@ export class WorldMapScene extends Phaser.Scene {
       sfx.click();
       if (isl.open) {
         this.cameras.main.fadeOut(250, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start('SushiCoast'));
+        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start(LAND_SCENE[isl.key]!));
       } else {
         this.tweens.add({ targets: c, angle: { from: -3, to: 3 }, duration: 60, yoyo: true, repeat: 2, onComplete: () => c.setAngle(0) });
         const toast = text(this, isl.x, isl.y - 120, `${isl.name} is still being built!`, 20, '#ffffff', {
@@ -143,6 +148,28 @@ export class WorldMapScene extends Phaser.Scene {
         const sushi2 = this.add.image(34, 3, 'sushi-maki').setScale(0.8);
         g.fillStyle(0xd23b2e, 1).fillRect(-80, -40, 8, 50).fillRect(-50, -40, 8, 50).fillRect(-88, -46, 54, 8);
         return [g, plate, sushi, plate2, sushi2];
+      }
+      case 'zombie': {
+        // a tiny night town: moon, three buildings with green windows, and a zombie
+        g.fillStyle(0xfff4c8, 1).fillCircle(58, -62, 14);
+        g.fillStyle(0x2e3b4f, 1).fillCircle(64, -66, 12);
+        g.fillStyle(0x5dff7a, 0.18).fillEllipse(-8, 10, 170, 50);
+        const blocks: [number, number, number][] = [
+          [-78, 40, 62],
+          [-36, 34, 86],
+          [6, 30, 54],
+        ];
+        for (const [bx, bw, bh] of blocks) {
+          g.fillStyle(0x4a5a8c, 1).fillRect(bx, 20 - bh, bw, bh);
+          g.fillStyle(0x161a2c, 1).fillRect(bx - 2, 20 - bh, bw + 4, 4);
+          for (let wy = 28 - bh; wy < 10; wy += 13) {
+            for (let wx = bx + 6; wx < bx + bw - 8; wx += 12) g.fillStyle((wx + wy) % 3 ? 0x5dff7a : 0xffe08a, 1).fillRect(wx, wy, 6, 7);
+          }
+        }
+        g.fillStyle(0x5dff7a, 1).fillRoundedRect(-38, 14 - 86, 6, 12, 3).fillRoundedRect(-14, 14 - 86, 6, 18, 3);
+        const zombie = this.add.image(62, 0, 'zombie');
+        this.tweens.add({ targets: zombie, angle: { from: -7, to: 7 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        return [g, zombie];
       }
       case 'volcano': {
         g.fillStyle(0x6b4430, 1).fillTriangle(-70, 30, 70, 30, 0, -70);
